@@ -1,0 +1,40 @@
+name: CI - Build, Test & CDK Synth
+
+on:
+  push:
+    branches: ["main", "version-1"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  validate-infrastructure-and-apps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Build Private GraphQL Server
+        working-directory: graphql-server
+        run: |
+          npm install
+          npm run build
+
+      - name: Build GraphQL Docker Image
+        run: docker build -t bitcot-graphql-server:ci ./graphql-server
+
+      - name: Test & Synthesize AWS CDK Stacks
+        working-directory: deploy/cdk
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npx cdk synth
