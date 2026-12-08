@@ -4,27 +4,37 @@
 
 ```mermaid
 flowchart TB
-    User([End User / Browser]) -->|HTTPS| CF[Amazon CloudFront<br/>SSL/TLS + Caching]
-    CF -->|Origin Access Control| S3[(Private S3 Bucket<br/>React SPA)]
+    User(["End User / Browser"]) -->|HTTPS| CF["Amazon CloudFront<br/>SSL/TLS + Caching"]
+    CF -->|Origin Access Control| S3[("Private S3 Bucket<br/>React SPA")]
 
-    User -->|GraphQL Queries / Mutations| APIGW[API Gateway / AppSync]
-    APIGW --> L_Q[Lambda: GraphqlQuery<br/>Private Subnet + Live Alias]
-    APIGW --> L_M[Lambda: GraphqlMutation<br/>Private Subnet + Live Alias]
-    APIGW --> L_S[Lambda: GraphqlSubscription<br/>Private Subnet + Live Alias]
+    User -->|GraphQL Queries and Mutations| APIGW["API Gateway / AppSync"]
+    APIGW --> L_Q["Lambda: GraphqlQuery<br/>Private Subnet + Live Alias"]
+    APIGW --> L_M["Lambda: GraphqlMutation<br/>Private Subnet + Live Alias"]
+    APIGW --> L_S["Lambda: GraphqlSubscription<br/>Private Subnet + Live Alias"]
 
-    L_Q & L_M & L_S -->|Internal HTTP :80| ALB[Internal Application Load Balancer<br/>Private Subnet]
-    ALB -->|Port :4000| ECS[ECS Fargate Cluster<br/>Private GraphQL Server<br/>Auto Scaling: 1-4 Tasks]
+    L_Q -->|Internal HTTP :80| ALB["Internal Application Load Balancer<br/>Private Subnet"]
+    L_M -->|Internal HTTP :80| ALB
+    L_S -->|Internal HTTP :80| ALB
+    ALB -->|Port :4000| ECS["ECS Fargate Cluster<br/>Private GraphQL Server<br/>Auto Scaling: 1-4 Tasks"]
 
-    L_Q & L_M & L_S & ECS -->|TCP :5432<br/>SG Restricted| RDS[(RDS PostgreSQL<br/>Private Isolated Subnets<br/>Encrypted at Rest)]
-    L_Q & L_M & L_S & ECS -.->|Fetch Credentials| SM[AWS Secrets Manager<br/>bitcot/graphql/rds-credentials]
+    L_Q -->|TCP :5432 SG Restricted| RDS[("RDS PostgreSQL<br/>Private Isolated Subnets<br/>Encrypted at Rest")]
+    L_M -->|TCP :5432 SG Restricted| RDS
+    L_S -->|TCP :5432 SG Restricted| RDS
+    ECS -->|TCP :5432 SG Restricted| RDS
 
-    L_Q & L_M & L_S & ECS & RDS -.->|Logs & Metrics| CW[Amazon CloudWatch<br/>Logs + Alarms]
-    CW -->|Threshold Breach| SNS[SNS Alert Topic]
+    L_Q -.->|Fetch Credentials| SM["AWS Secrets Manager<br/>rds-credentials"]
+    L_M -.->|Fetch Credentials| SM
+    L_S -.->|Fetch Credentials| SM
+    ECS -.->|Fetch Credentials| SM
 
-    GHA[GitHub Actions CI/CD<br/>OIDC Role] -->|Build, Test & Synth| CDK[AWS CDK Stacks]
-    CDK -->|Provision / Auto-Rollback| CFN[AWS CloudFormation]
+    L_Q -.->|Logs and Metrics| CW["Amazon CloudWatch<br/>Logs + Alarms"]
+    ECS -.->|Logs and Metrics| CW
+    RDS -.->|Logs and Metrics| CW
+    CW -->|Threshold Breach| SNS["SNS Alert Topic"]
+
+    GHA["GitHub Actions CI/CD<br/>OIDC Role"] -->|Build, Test and Synth| CDK["AWS CDK Stacks"]
+    CDK -->|Provision / Auto-Rollback| CFN["AWS CloudFormation"]
 ```
-
 ## 2. Network & Security Isolation
 * **VPC Topology (2 Availability Zones):**
   * **Public Subnets (`10.0.0.0/24`, `10.0.1.0/24`):** Hosts the NAT Gateway for outbound package and AWS API access from private workloads.
