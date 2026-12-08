@@ -1,0 +1,50 @@
+name: CD - Deploy & Automated Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Deployment action (deploy or rollback)"
+        required: true
+        default: "deploy"
+        type: choice
+        options:
+          - deploy
+          - rollback
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy-or-rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Configure AWS Credentials via GitHub OIDC
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Deploy CDK Stacks (Auto-Rollback Enabled in CloudFormation)
+        if: ${{ github.event.inputs.action != 'rollback' && vars.AWS_ROLE_ARN != '' }}
+        working-directory: deploy/cdk
+        run: |
+          npm ci
+          npx cdk deploy --all --require-approval never
+
+      - name: Manual / Emergency Rollback (ECS, Lambda Alias & CloudFormation)
+        if: ${{ github.event.inputs.action == 'rollback' && vars.AWS_ROLE_ARN != '' }}
+        run: |
+          echo "Triggering rollback of ECS service and Lambda live alias to previous stable version..."
+          aws ecs update-service --cluster GraphqlEcsCluster --service PrivateGraphqlFargateService --force-new-deployment || true

@@ -1,0 +1,7 @@
+{
+  "name": "bitcot-graphql-frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "echo 'Building React SPA bundle' && mkdir -p dist && cp index.html dist/index.html"
+  }
+}
